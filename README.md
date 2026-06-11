@@ -6,12 +6,14 @@ The `symfony/tui` component shifts PHP CLI development from an **immediate mode*
 
 ## Requirements
 
-*   **PHP 8.4+** (Required for Fibers and modern language features)
+*   **PHP 8.4+** (required for Fibers and modern language features)
 *   **Composer**
+
+No database or web server is needed — this is a console-only application (see [Architecture](#architecture)).
 
 ## Installation
 
-Because `symfony/tui` has not yet been merged into the Symfony mainline repository, this project installs it directly from Fabien Potencier's experimental `tui` branch.
+`symfony/tui` is now a released component, so installation is just a normal Composer install — no path repositories or experimental branches required.
 
 1.  **Clone the repository:**
     ```bash
@@ -24,7 +26,20 @@ Because `symfony/tui` has not yet been merged into the Symfony mainline reposito
     composer install
     ```
 
-    *(Note: This project is pre-configured to clone the experimental Symfony branch into `vendor-src/` and map it as a local path repository).*
+3.  **Run a demo:**
+    ```bash
+    php bin/console app:widgets-demo
+    ```
+
+## Architecture
+
+This project is an **HTTP-less Symfony application** (a feature introduced in Symfony 8.1). It has no `framework-bundle`, no `http-kernel`, and no routing — only what a console app needs:
+
+*   `Kernel` extends `Symfony\Component\DependencyInjection\Kernel\AbstractKernel` (not `HttpKernel\Kernel`).
+*   `config/bundles.php` registers only `Symfony\Component\Console\ConsoleBundle`.
+*   Services are wired in PHP (`config/services.php`), so `symfony/yaml` isn't needed either.
+
+The result is a tiny dependency footprint focused on the TUI itself.
 
 ## Included Demonstrations
 
@@ -50,11 +65,14 @@ A fully-featured demo simulating a tabbed interface (using a sidebar) to showcas
 php bin/console app:widgets-demo
 ```
 
+**Controls:** use **`↑`/`↓`** to move through the sidebar menu, **`TAB` / `Shift+TAB`** to move focus between the sidebar and the active pane (e.g. into and out of the input/editor fields), and select **`Quit`** (or press `Esc`) to exit. A hint line at the bottom of the right pane repeats these keys.
+
 **Features Demonstrated:**
 
 #### Navigation & Focus Management
 *   Simulated vertical tabs using a `SelectListWidget` bound to a `ContainerWidget`'s `SelectionChangeEvent`.
 *   Custom **`TAB`** and **`Shift+TAB`** keybindings for navigating between focusable widgets (overriding the default `F6`).
+*   A dedicated **`Quit`** menu item (handled via `onSelect`) so exiting isn't a guess.
 *   Dynamic styling based on `FocusEvent` (e.g., highlighting the active window pane cyan).
 
 #### Available Widgets

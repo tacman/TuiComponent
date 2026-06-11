@@ -27,7 +27,7 @@ use Symfony\Component\Tui\Style\Border;
 use Symfony\Component\Tui\Style\Padding;
 use Symfony\Component\Tui\Style\Direction;
 use Symfony\Component\Tui\Event\SelectionChangeEvent;
-use Symfony\Component\Tui\Event\CancelEvent;
+use Symfony\Component\Tui\Event\SelectEvent;
 use Symfony\Component\Tui\Event\InputEvent;
 use Symfony\Component\Tui\Event\FocusEvent;
 use Symfony\Component\Tui\Input\Keybindings;
@@ -42,9 +42,11 @@ class WidgetsDemoCommand extends Command
 {
     private const string INPUT_PLACEHOLDER = "Type something here...";
     private const string EDITOR_PLACEHOLDER = "Write your multiline text here.\n\nEnjoy the full editing capabilities!";
+    private const string QUIT_ACTION = '__quit__';
 
     // Stateful UI Components
     private ContainerWidget $contentPane;
+    private ContainerWidget $paneHolder;
     private SelectListWidget $sidebar;
     private InputWidget $inputField;
     private EditorWidget $editorField;
@@ -86,14 +88,25 @@ class WidgetsDemoCommand extends Command
         $this->contentPane = new ContainerWidget();
         $this->contentPane->addStyleClass('content-pane')->addStyleClass('inactive-pane');
         $this->contentPane->expandVertically(true);
-        $this->contentPane->add($this->panes['text']['widget']); // Set default active pane
+
+        // Inner holder for the active pane (swapped on tab change). The hint
+        // line below it stays put because only the holder is cleared.
+        $this->paneHolder = new ContainerWidget();
+        $this->paneHolder->expandVertically(true);
+        $this->paneHolder->add($this->panes['text']['widget']); // Set default active pane
+
+        $hint = new TextWidget('TAB / Shift+TAB: switch focus   ·   ↑/↓ + Enter: choose menu item   ·   "Quit" to exit');
+        $hint->addStyleClass('pane-hint');
+
+        $this->contentPane->add($this->paneHolder)->add($hint);
 
         // 3. Build the Sidebar
         $sidebarItems = array_map(
-            fn(string $key, array $data) => ['value' => $key, 'label' => $data['label']], 
-            array_keys($this->panes), 
+            fn(string $key, array $data) => ['value' => $key, 'label' => $data['label']],
+            array_keys($this->panes),
             $this->panes
         );
+        $sidebarItems[] = ['value' => self::QUIT_ACTION, 'label' => 'Quit'];
         $this->sidebar = new SelectListWidget(items: $sidebarItems, maxVisible: 10);
         $this->sidebar->addStyleClass('sidebar')->addStyleClass('active-pane');
 
@@ -117,19 +130,26 @@ class WidgetsDemoCommand extends Command
     private function bindEvents(): void
     {
         // Tab Navigation
-        $this->sidebar->on(SelectionChangeEvent::class, function (SelectionChangeEvent $event) {
+        $this->sidebar->onSelectionChange(function (SelectionChangeEvent $event) {
             $value = $event->getValue();
             if (isset($this->panes[$value])) {
-                $this->contentPane->clear();
-                $this->contentPane->add($this->panes[$value]['widget']);
+                $this->paneHolder->clear();
+                $this->paneHolder->add($this->panes[$value]['widget']);
             }
         });
 
-        // App Exit
-        $this->sidebar->on(CancelEvent::class, fn() => $this->tui->stop());
+        // Quit via the menu: pressing Enter on the "Quit" item.
+        $this->sidebar->onSelect(function (SelectEvent $event) {
+            if (self::QUIT_ACTION === $event->getValue()) {
+                $this->tui->stop();
+            }
+        });
+
+        // App Exit (Esc / Ctrl+C)
+        $this->sidebar->onCancel(fn() => $this->tui->stop());
 
         // Global Keybindings Workaround
-        $this->tui->on(InputEvent::class, function (InputEvent $event) {
+        $this->tui->addListener(function (InputEvent $event) {
             $data = $event->getData();
 
             if ($this->keybindings->matches($data, 'focus_next')) {
@@ -141,7 +161,7 @@ class WidgetsDemoCommand extends Command
             }
         });
         // Visual Focus and Placeholders
-        $this->tui->on(FocusEvent::class, function (FocusEvent $event) {
+        $this->tui->addListener(function (FocusEvent $event) {
             $this->handleVisualFocus($event->getTarget());
             $this->handlePlaceholders($event->getTarget(), $event->getPrevious());
         });
@@ -190,6 +210,7 @@ class WidgetsDemoCommand extends Command
         $stylesheet->addRule('.active-pane', new Style(border: Border::all(1, 'rounded', 'cyan')));
         $stylesheet->addRule('.inactive-pane', new Style(border: Border::all(1, 'rounded', 'gray')));
         $stylesheet->addRule(ProgressBarWidget::class.'::bar-fill', new Style(color: 'cyan'));
+        $stylesheet->addRule('.pane-hint', new Style(color: 'gray', dim: true));
 
         return $stylesheet;
     }

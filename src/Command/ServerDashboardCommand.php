@@ -17,7 +17,6 @@ use Symfony\Component\Tui\Style\Padding;
 use Symfony\Component\Tui\Style\StyleSheet;
 use Symfony\Component\Tui\Style\Style;
 use Symfony\Component\Tui\Style\Border;
-use Symfony\Component\Tui\Event\CancelEvent;
 use Symfony\Component\Tui\Event\SelectEvent;
 
 #[AsCommand(
@@ -54,7 +53,7 @@ class ServerDashboardCommand extends Command
 
         // 4. Handle State and Events
         // The TUI component leverages the Symfony EventDispatcher natively
-        $serverList->on(SelectEvent::class, function (SelectEvent $event) use ($header) {
+        $serverList->onSelect(function (SelectEvent $event) use ($header) {
             // Because of the retained mode, changing the text automatically triggers a redraw
             $header->setText(sprintf('Monitoring: %s', $event->getValue()));
             $header->addStyleClass('text-emerald-500'); 
@@ -71,7 +70,7 @@ class ServerDashboardCommand extends Command
         $tui = new Tui($stylesheet);
         $tui->add($container);
         
-        $serverList->on(CancelEvent::class, function () use ($tui) {
+        $serverList->onCancel(function () use ($tui) {
             $tui->stop();
         });
         

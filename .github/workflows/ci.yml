@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: ctype, iconv, mbstring
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Lint PHP sources
+        run: find src bin -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: Kernel boots and commands are registered
+        run: |
+          php bin/console list | tee /tmp/list.txt
+          grep -q 'app:server-dashboard' /tmp/list.txt
+          grep -q 'app:widgets-demo' /tmp/list.txt
+
+      - name: Commands boot into the TUI loop without fatals
+        run: |
+          for cmd in app:server-dashboard app:widgets-demo; do
+            echo "Booting $cmd ..."
+            set +e
+            timeout 8 php bin/console "$cmd" < /dev/null > /tmp/out.txt 2>&1
+            code=$?
+            set -e
+            if grep -qiE 'PHP (Fatal|Parse) error|Uncaught' /tmp/out.txt; then
+              echo "::error::$cmd produced a fatal error"; cat /tmp/out.txt; exit 1
+            fi
+            if [ "$code" -ne 124 ]; then
+              echo "::error::$cmd exited early with code $code (expected it to keep running)"; cat /tmp/out.txt; exit 1
+            fi
+            echo "OK: $cmd booted and was still running when timed out"
+          done
